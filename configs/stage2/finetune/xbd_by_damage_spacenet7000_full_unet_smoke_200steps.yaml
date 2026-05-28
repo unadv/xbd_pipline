@@ -1,0 +1,33 @@
+﻿run_id: xbd-by-damage-spacenet7000-full-unet-smoke-200steps
+description: "Smoke fine-tune xBD by-damage full-image inpainting from SpaceNet2 checkpoint-7000 full UNet initialization."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage2/processed/xbd_by_damage_all_levels
+metadata_path: data_store/stage2/processed/xbd_by_damage_all_levels/splits/metadata_train.jsonl
+output_dir: output/stage2/finetune/xbd_by_damage_spacenet7000_full_unet_smoke_200steps
+
+train_mode: full
+init_mode: stage2_full_unet
+stage2_full_unet_path: output/stage2/pretrain/spacenet2_full_unet_pretrain_3000steps/checkpoints/checkpoint-7000
+strict_load: true
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 200
+num_train_epochs: 1
+learning_rate: 0.000005
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 100
+save_total_limit: 2
+save_final: true
+num_workers: 2
+
+notes: "First xBD downstream smoke test. condition=pre-disaster, target=post-disaster, mask=single damage level building mask. EBD is not yet connected in data_store; merge later using the same metadata contract."

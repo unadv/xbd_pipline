@@ -1,0 +1,32 @@
+run_id: lora-stage1-mix-rank32-balanced1000-4000steps
+description: "Stage1 LoRA rank32 data-size sweep on balanced1000 metadata."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage1/processed/stage1_building_mix
+metadata_path: data_store/stage1/processed/stage1_building_mix/metadata_balanced1000.jsonl
+output_dir: output/stage2/pretrain/lora_data_sweep/stage1_mix_rank32_balanced1000_4000steps
+
+train_mode: lora
+init_mode: base
+rank: 32
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 4000
+num_train_epochs: 6
+learning_rate: 0.00006
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 1000
+save_total_limit: 6
+save_final: true
+num_workers: 2
+
+notes: "3000 samples. 4000 steps equals 16000 sample visits, about 5.3 passes."

@@ -1,0 +1,21 @@
+﻿fewshot_levels:
+  - 0.01
+  - 0.05
+  - 0.10
+train_seeds:
+  - 42
+  - 43
+  - 44
+synth_seeds:
+  - 1001
+  - 1002
+  - 1003
+main_ratio: 1.0
+ablation_ratios:
+  - 0.5
+  - 1.0
+  - 2.0
+val_ratio: 0.1
+stage2_route: stage1_full->full
+stage2_full_unet_path: output/stage2/full_4000/stage2-inpaint-stage1-full-to-full/final/unet
+stage2_base_model: weights/base/stable-diffusion-inpainting

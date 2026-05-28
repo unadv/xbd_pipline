@@ -1,0 +1,32 @@
+run_id: lora-stage1-mix-rank8-balanced2500-12000steps
+description: "Stage1 multi-source building inpainting LoRA rank8 on balanced2500 metadata."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage1/processed/stage1_building_mix
+metadata_path: data_store/stage1/processed/stage1_building_mix/metadata_balanced2500.jsonl
+output_dir: output/stage2/pretrain/lora_rank_sweep/stage1_mix_balanced2500_rank8_12000steps
+
+train_mode: lora
+init_mode: base
+rank: 8
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 12000
+num_train_epochs: 8
+learning_rate: 0.00006
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 1000
+save_total_limit: 8
+save_final: true
+num_workers: 2
+
+notes: "Single 4080: one optimizer step equals 4 samples. 12000 steps equals 48000 sample visits, about 6.4 passes over 7500 samples."

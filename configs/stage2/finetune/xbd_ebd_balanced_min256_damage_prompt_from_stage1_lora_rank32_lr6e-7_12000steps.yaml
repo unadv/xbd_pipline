@@ -1,0 +1,36 @@
+run_id: xbd-ebd-balanced-min256-damage-prompt-stage1-lora-rank32-lr6e-7-12000steps
+description: "Stage2 xBD+EBD balanced damage-prompt LoRA fine-tuning initialized from Stage1 rank32 checkpoint-20000; learning rate is 100x smaller than Stage1."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage2/processed/xbd_ebd_by_damage_all_levels
+metadata_path: data_store/stage2/processed/xbd_ebd_by_damage_all_levels/splits/metadata_train_balanced_source_damage_min256_prompt.jsonl
+output_dir: output/stage2/finetune/xbd_ebd_balanced_min256_damage_prompt_stage1_lora_rank32_lr6e-7_12000steps
+
+train_mode: lora
+init_mode: stage1_lora
+stage1_lora_path: output/stage2/pretrain/lora_rank_sweep/stage1_mix_balanced2500_rank32_24000steps_rerun/lora_checkpoints/checkpoint-20000/pytorch_lora_weights.safetensors
+rank: 32
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 12000
+num_train_epochs: 10
+learning_rate: 0.0000006
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 1000
+save_total_limit: 2
+save_accelerator_checkpoints: false
+save_lora_checkpoints: true
+save_final: true
+resume_from_checkpoint:
+num_workers: 2
+
+notes: "Recommended Stage2 first run. Train manifest has 5044 samples: xBD=2494, EBD=2550; minor=1700, major=1665, destroyed=1679. One optimizer step equals 4 samples; 12000 steps equals 48000 sample visits, about 9.5 epoch-equivalent. LR 6e-7 is 100x smaller than Stage1 LR 6e-5."

@@ -1,0 +1,16 @@
+﻿base_model: weights/base/stable-diffusion-inpainting
+stage2_full_unet_path: output/stage2/pretrain/spacenet2_full_unet_pretrain_3000steps/exports/unet_checkpoint_7000
+data_root: data_store/stage1/processed/spacenet2_inpaint
+metadata_path: data_store/stage1/processed/spacenet2_inpaint/metadata.jsonl
+output_dir: results/evaluation/spacenet2_full_unet_7000_val414
+split: val
+max_samples: 414
+seed: 2026
+num_inference_steps: 20
+guidance_scale: 7.5
+strength: 1.0
+resolution: 512
+mixed_precision: fp16
+prompt: satellite image of buildings
+stratify_field: aoi
+overwrite: false

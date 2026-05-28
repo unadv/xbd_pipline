@@ -1,0 +1,31 @@
+run_id: stage1-building-mix-balanced2500-full-unet-smoke-20steps
+description: "Local RTX 4080 smoke test for balanced multi-source Stage1 full UNet inpainting."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage1/processed/stage1_building_mix
+metadata_path: data_store/stage1/processed/stage1_building_mix/metadata_balanced2500.jsonl
+output_dir: output/stage2/pretrain/stage1_building_mix_balanced2500_full_unet_smoke_20steps
+
+train_mode: full
+init_mode: base
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 20
+num_train_epochs: 1
+learning_rate: 0.00001
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 10
+save_total_limit: 2
+save_final: true
+num_workers: 0
+
+notes: "Smoke only. Confirms local CUDA env, dataloader, memory, and full UNet update path on 16GB RTX 4080 SUPER."

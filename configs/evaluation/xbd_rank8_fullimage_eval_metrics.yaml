@@ -1,0 +1,13 @@
+﻿eval_index: results/evaluation/xbd_rank8_fullimage_12samples/eval_index.jsonl
+output_json: results/evaluation/xbd_rank8_fullimage_12samples/metrics.json
+crop_pad: 64
+crop_min_size: 128
+compute_lpips: true
+compute_fid_kid: true
+compute_cmmd: true
+include_rows: true
+device: auto
+lpips_net: alex
+clip_model_name_or_path: openai/clip-vit-base-patch32
+clip_batch_size: 16
+cmmd_sigmas: 0.1,0.2,0.5,1.0,2.0,5.0

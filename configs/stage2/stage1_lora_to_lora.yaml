@@ -1,0 +1,7 @@
+﻿output_dir: output/stage2-inpaint-stage1-lora-to-lora
+train_mode: lora
+init_mode: stage1_lora
+stage1_lora_path: output/stage1-t2i-lora
+rank: 8
+strict_load: false
+

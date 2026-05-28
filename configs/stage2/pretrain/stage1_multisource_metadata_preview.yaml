@@ -1,0 +1,36 @@
+﻿output_root: data_store/stage1/previews/multisource_preview
+
+output_image_subdir: images
+mask_subdir: masks
+metadata_name: metadata.jsonl
+summary_name: summary.json
+
+prompt: "satellite image of buildings"
+val_fraction: 0.05
+seed: 42
+min_mask_pixels: 16
+overwrite: true
+
+# Keep preview small while downloads are still incomplete.
+max_samples_per_dataset: 64
+
+datasets:
+  - name: whu
+    type: whu
+    raw_root: /media/csudxy504/EXTERNAL_USB/stage1_building_raw/whu_building/hf_snapshot
+    source_splits: [train, val, test]
+    image_subdir: Image
+    mask_subdir: Mask
+    max_samples: 64
+
+  - name: inria
+    type: inria
+    raw_root: /media/csudxy504/EXTERNAL_USB/stage1_building_raw/inria/hf_snapshot
+    tile_size: 512
+    stride: 512
+    max_tiles_per_image: 16
+    max_samples: 64
+
+  - name: zanzibar
+    type: zanzibar
+    raw_root: /media/csudxy504/EXTERNAL_USB/stage1_building_raw/zanzibar/source_coop

@@ -1,0 +1,16 @@
+diffusers_tag: v0.36.0
+diffusers_commit: 9380e58821092ad05e618fa8a259030136ba43c0
+captured_at_utc: 2026-02-28T13:57:02Z
+files:
+  - path: examples/text_to_image/train_text_to_image.py
+    source: https://raw.githubusercontent.com/huggingface/diffusers/v0.36.0/examples/text_to_image/train_text_to_image.py
+    sha256: e9c81ca92589aa0f9edddfb7b10ffd1210fe9326b3ff8d4960aeedc47a5f396a
+    lines: 1170
+  - path: examples/text_to_image/train_text_to_image_lora.py
+    source: https://raw.githubusercontent.com/huggingface/diffusers/v0.36.0/examples/text_to_image/train_text_to_image_lora.py
+    sha256: 0f38c9ca2eee43e7d821cc3c54ac3f3771db3a39f73d4ff39d97e33bf037f385
+    lines: 1040
+  - path: examples/research_projects/dreambooth_inpaint/train_dreambooth_inpaint.py
+    source: https://raw.githubusercontent.com/huggingface/diffusers/v0.36.0/examples/research_projects/dreambooth_inpaint/train_dreambooth_inpaint.py
+    sha256: ecff25fe39ac05a824f61ab4c467ac1272a933ab71244a938a7cbe4e54926aac
+    lines: 813

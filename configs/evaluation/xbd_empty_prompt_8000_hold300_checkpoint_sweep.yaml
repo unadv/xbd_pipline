@@ -1,0 +1,35 @@
+﻿run_root: output/stage2/finetune/xbd_by_damage_spacenet7000_full_unet_empty_prompt_8000steps
+output_prefix: xbd_empty_prompt_full_unet
+steps: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000]
+
+base_model: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage2/processed/xbd_by_damage_all_levels
+metadata_path: data_store/stage2/processed/xbd_by_damage_all_levels/splits/metadata_hold.jsonl
+split: all
+max_samples: 300
+stratify_field: damage_level
+seed: 2026
+
+num_inference_steps: 20
+guidance_scale: 7.5
+strength: 1.0
+resolution: 512
+mixed_precision: fp16
+prompt: ""
+overwrite: false
+
+crop_pad: 64
+crop_min_size: 128
+compute_lpips: true
+compute_fid_kid: true
+compute_cmmd: true
+include_rows: true
+device: auto
+lpips_net: alex
+clip_model_name_or_path: openai/clip-vit-base-patch32
+clip_batch_size: 16
+cmmd_sigmas: 0.1,0.2,0.5,1.0,2.0,5.0
+
+contact_sheet_count: 4
+contact_sheet_cols: 1
+contact_sheet_thumb_width: 1600

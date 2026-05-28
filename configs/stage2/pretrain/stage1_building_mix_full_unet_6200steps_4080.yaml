@@ -1,0 +1,33 @@
+run_id: stage1-building-mix-full-unet-6200steps-4080
+description: "RTX 4080 single-GPU full UNet Stage1 building inpainting run on the full SpaceNet2 + INRIA + WHU mix."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage1/processed/stage1_building_mix
+metadata_path: data_store/stage1/processed/stage1_building_mix/metadata.jsonl
+output_dir: output/stage2/pretrain/stage1_building_mix_full_unet_6200steps_4080
+
+train_mode: full
+init_mode: base
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 6200
+num_train_epochs: 2
+learning_rate: 0.00001
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 1000
+save_total_limit: 4
+save_final: true
+save_accelerator_checkpoints: true
+num_workers: 0
+gradient_checkpointing: true
+
+notes: "Full Stage1 set: 24756 samples. On one GPU with batch_size=1 and grad_accum=4, 6200 optimizer steps is about one epoch-equivalent. Gradient checkpointing is enabled for RTX 4080 16GB."

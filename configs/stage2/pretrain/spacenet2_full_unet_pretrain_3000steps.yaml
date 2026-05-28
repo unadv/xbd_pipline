@@ -1,0 +1,31 @@
+﻿run_id: spacenet2-full-unet-pretrain-3000steps
+description: "First formal SpaceNet2 remote-sensing building-domain full UNet inpainting pretraining run."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage1/processed/spacenet2_inpaint
+metadata_path: data_store/stage1/processed/spacenet2_inpaint/metadata.jsonl
+output_dir: output/stage2/pretrain/spacenet2_full_unet_pretrain_3000steps
+
+train_mode: full
+init_mode: base
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 3000
+num_train_epochs: 2
+learning_rate: 0.00001
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 1000
+save_total_limit: 2
+save_final: true
+num_workers: 2
+
+notes: "Stage-1 remote-sensing domain adaptation. SpaceNet2 condition_image equals target_image; masks are building footprints rasterized from GeoJSON/CSV labels."

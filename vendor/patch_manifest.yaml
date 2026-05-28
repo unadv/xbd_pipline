@@ -1,0 +1,13 @@
+patches:
+  - target: stages/stage1_t2i/train_full.py
+    upstream: vendor/diffusers_v0_36_0/examples/text_to_image/train_text_to_image.py
+    strategy: thin_adaptation
+  - target: stages/stage1_t2i/train_lora.py
+    upstream: vendor/diffusers_v0_36_0/examples/text_to_image/train_text_to_image_lora.py
+    strategy: thin_adaptation
+  - target: stages/stage2_inpaint/train_full.py
+    upstream: vendor/diffusers_v0_36_0/examples/research_projects/dreambooth_inpaint/train_dreambooth_inpaint.py
+    strategy: dataset_and_mask_adaptation
+  - target: stages/stage2_inpaint/train_lora.py
+    upstream: vendor/diffusers_v0_36_0/examples/research_projects/dreambooth_inpaint/train_dreambooth_inpaint.py
+    strategy: lora_adaptation

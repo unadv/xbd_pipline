@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+envs/
+
+# IDE / local state
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Obsidian local workspace state
+docs/.obsidian/
+docs/.obsidian/workspace.json
+docs/.obsidian/workspace-mobile.json
+
+# Local datasets and generated artifacts
+data_store/
+weights/
+output/
+logs/
+results/
+
+# Vendor/source snapshots can be restored with scripts/sync_vendor_repos.py.
+vendor/ChangeOS/
+vendor/diffusers_v0_36_0/
+vendor/torchange/
+
+# Nested vendor repository metadata
+vendor/**/.git/
+
+# Large model/checkpoint files
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+
+# Large archives and raw downloaded data
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.7z
+*.rar
+
+# Generated media / reports that should be exported deliberately
+docs/assets/
+docs/presentations/
+tmp_*.html
+*.npy
+*.pptx
+*.wps
+*.doc
+*.docx
+*.pdf
+
+# System files
+.DS_Store
+Thumbs.db

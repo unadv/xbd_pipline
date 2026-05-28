@@ -1,0 +1,15 @@
+﻿base_model: weights/base/stable-diffusion-inpainting
+stage2_full_unet_path: output/stage2/pretrain/spacenet2_smoke_full_unet_100steps/final/unet
+data_root: data_store/stage1/previews/spacenet2_smoke
+metadata_path: data_store/stage1/previews/spacenet2_smoke/metadata.jsonl
+output_dir: results/evaluation/spacenet2_smoke_full_unet_100steps
+split: train
+max_samples: 4
+seed: 2026
+num_inference_steps: 20
+guidance_scale: 7.5
+strength: 1.0
+resolution: 512
+mixed_precision: fp16
+prompt: satellite image of buildings
+overwrite: false

@@ -1,0 +1,16 @@
+﻿base_model: weights/base/stable-diffusion-inpainting
+stage2_full_unet_path: output/stage2/finetune/xbd_by_damage_spacenet7000_full_unet_smoke_200steps/final/unet
+data_root: data_store/stage2/processed/xbd_by_damage_all_levels
+metadata_path: data_store/stage2/processed/xbd_by_damage_all_levels/splits/metadata_hold.jsonl
+output_dir: results/evaluation/xbd_spacenet7000_smoke_200_hold12
+split: all
+max_samples: 12
+stratify_field: damage_level
+seed: 2026
+num_inference_steps: 20
+guidance_scale: 7.5
+strength: 1.0
+resolution: 512
+mixed_precision: fp16
+prompt: ""
+overwrite: false

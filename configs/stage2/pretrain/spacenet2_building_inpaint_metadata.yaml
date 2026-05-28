@@ -1,0 +1,30 @@
+﻿raw_root: data_store/stage1/raw/spacenet2/raw
+output_root: data_store/stage1/processed/spacenet2_inpaint
+
+image_subdir: RGB-PanSharpen
+output_image_subdir: images
+mask_subdir: masks
+metadata_name: metadata.jsonl
+summary_name: summary.json
+
+prompt: "satellite image of buildings"
+val_fraction: 0.05
+seed: 42
+min_mask_pixels: 16
+overwrite: false
+
+# Set to a small integer for smoke tests. Null means use all discovered images.
+max_images_per_aoi: null
+
+# SpaceNet releases have used slightly different label directory names.
+# The script indexes labels by the AOI_*_imgNNN key, so these globs can be broad.
+label_globs:
+  - "**/*geojson*/*.geojson"
+  - "**/*GeoJSON*/*.geojson"
+  - "**/*.geojson"
+
+summary_csv_globs:
+  - "**/summaryData/*Building_Solutions.csv"
+  - "**/summaryData/*.csv"
+
+image_clip_max: 2047

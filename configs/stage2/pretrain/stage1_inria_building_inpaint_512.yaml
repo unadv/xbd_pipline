@@ -1,0 +1,22 @@
+﻿output_root: data_store/stage1/processed/inria_512_inpaint
+
+output_image_subdir: images
+mask_subdir: masks
+metadata_name: metadata.jsonl
+summary_name: summary.json
+
+prompt: ""
+val_fraction: 0.05
+seed: 42
+
+# 512x512 patch area is 262144 px. This keeps patches with at least
+# about 1.56% building pixels and drops empty/near-empty tiles.
+min_mask_pixels: 4096
+overwrite: true
+
+datasets:
+  - name: inria
+    type: inria
+    raw_root: /media/csudxy504/zl/stage1_building_raw/inria/hf_snapshot
+    tile_size: 512
+    stride: 512

@@ -1,0 +1,16 @@
+﻿base_model: weights/base/stable-diffusion-inpainting
+stage2_lora_path: output/stage2/stage2_by_damage_empty_prompt_rank_ablation/rank8/final/pytorch_lora_weights.safetensors
+data_root: data_store/stage2/processed/xbd_by_damage_all_levels
+metadata_path: data_store/stage2/processed/xbd_by_damage_all_levels/metadata.jsonl
+output_dir: results/evaluation/xbd_rank8_fullimage_12samples
+split: all
+max_samples: 12
+stratify_field: damage_level
+seed: 2026
+num_inference_steps: 30
+guidance_scale: 7.5
+strength: 1.0
+resolution: 512
+mixed_precision: fp16
+prompt: ""
+overwrite: false

@@ -1,0 +1,5 @@
+﻿output_dir: output/stage2-inpaint-full
+train_mode: full
+init_mode: base
+strict_load: false
+

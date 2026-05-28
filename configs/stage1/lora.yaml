@@ -1,0 +1,18 @@
+﻿pretrained_model_name_or_path: weights/base/stable-diffusion-v1-5
+train_data_dir: data_store/stage1/train
+output_dir: output/stage1-t2i-lora
+resolution: 512
+train_batch_size: 2
+gradient_accumulation_steps: 8
+max_train_steps: 10000
+num_train_epochs: 4
+learning_rate: 1e-4
+lr_scheduler: cosine
+lr_warmup_steps: 0
+mixed_precision: fp16
+checkpointing_steps: 1000
+checkpoints_total_limit: 3
+rank: 8
+seed: 42
+dataloader_num_workers: 4
+

@@ -1,0 +1,36 @@
+﻿output_root: data_store/stage1/processed/stage1_building_mix
+
+output_image_subdir: images
+mask_subdir: masks
+metadata_name: metadata.jsonl
+summary_name: summary.json
+
+prompt: "satellite image of buildings"
+val_fraction: 0.05
+seed: 42
+min_mask_pixels: 4096
+overwrite: true
+
+datasets:
+  - name: spacenet2
+    type: processed
+    root: data_store/stage1/processed/spacenet2_inpaint
+    metadata_path: data_store/stage1/processed/spacenet2_inpaint/metadata.jsonl
+    source_dataset: SpaceNet2
+
+  - name: inria
+    type: processed
+    root: data_store/stage1/processed/inria_512_inpaint
+    metadata_path: data_store/stage1/processed/inria_512_inpaint/metadata.jsonl
+    source_dataset: INRIA-Aerial-Image-Labeling
+
+  - name: whu
+    type: whu
+    raw_root: data_store/stage1/raw/whu_building
+    source_splits: [train, val, test]
+    image_subdir: image
+    mask_subdir: label
+
+  - name: zanzibar
+    type: zanzibar
+    raw_root: data_store/stage1/raw/zanzibar_open_cities

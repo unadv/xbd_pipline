@@ -1,0 +1,34 @@
+﻿run_id: xbd-by-damage-spacenet7000-full-unet-empty-prompt-resume-10000steps
+description: "Resume xBD by-damage empty-prompt full UNet fine-tuning from checkpoint-8000 to checkpoint-10000."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage2/processed/xbd_by_damage_all_levels
+metadata_path: data_store/stage2/processed/xbd_by_damage_all_levels/splits/metadata_train.jsonl
+output_dir: output/stage2/finetune/xbd_by_damage_spacenet7000_full_unet_empty_prompt_8000steps
+
+train_mode: full
+init_mode: stage2_full_unet
+stage2_full_unet_path: output/stage2/pretrain/spacenet2_full_unet_pretrain_3000steps/checkpoints/checkpoint-7000
+strict_load: true
+resume_from_checkpoint: checkpoint-8000
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+max_train_steps: 10000
+num_train_epochs: 15
+learning_rate: 0.000005
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+checkpointing_steps: 1000
+save_total_limit: 12
+save_final: true
+num_workers: 2
+
+notes: "Continuation of the xBD empty-prompt baseline. Resume from checkpoint-8000 with optimizer/scheduler state, then evaluate checkpoint-9000 and checkpoint-10000 on the same hold300 subset."

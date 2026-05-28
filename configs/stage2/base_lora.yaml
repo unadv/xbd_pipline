@@ -1,0 +1,6 @@
+﻿output_dir: output/stage2-inpaint-lora
+train_mode: lora
+init_mode: base
+rank: 8
+strict_load: false
+
