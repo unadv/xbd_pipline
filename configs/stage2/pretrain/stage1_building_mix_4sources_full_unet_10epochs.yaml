@@ -1,0 +1,43 @@
+run_id: stage1-building-mix-4sources-full-unet-10epochs
+description: "Stage1 full UNet pretraining on 4-source building mix (SpaceNet2 + INRIA + WHU + xBD-pre). ~10 epochs on full dataset."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage1/processed/stage1_building_mix
+metadata_path: data_store/stage1/processed/stage1_building_mix/metadata.jsonl
+output_dir: output/stage2/pretrain/stage1_building_mix_4sources_full_unet_10epochs
+
+train_mode: full
+init_mode: base
+resolution: 512
+center_crop: false
+train_batch_size: 1
+gradient_accumulation_steps: 4
+# 10 epochs: 27949 train / 4 effective_batch * 10 = 69872 -> 70000
+max_train_steps: 70000
+learning_rate: 0.00001
+lr_scheduler: constant
+lr_warmup_steps: 0
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+gradient_checkpointing: false
+num_workers: 4
+
+checkpointing_steps: 5000
+save_total_limit: 6
+save_final: true
+
+# visual validation: generate 8 fixed val images every 5000 steps
+validation_steps: 5000
+num_validation_images: 8
+
+# per-epoch metric eval: 256 balanced val images, mask PSNR/SSIM/L1
+eval_every_epochs: 1
+eval_images_per_epoch: 256
+
+resume_from_checkpoint: latest
+
+notes: "4-source Stage1: SpaceNet2(~8500) + INRIA(~10600) + WHU(~6100) + xBD-pre(~6400). SpaceNet2/INRIA referenced in-place (no copy). WHU and xBD-pre images copied to stage1_building_mix/images/. Full UNet on 3090 24GB."

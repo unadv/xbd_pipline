@@ -1,0 +1,54 @@
+run_id: stage2-xbd-damage-prompt-from-stage1-full-unet-10000steps
+description: "Stage2 xBD damage-conditioned full UNet finetuning, init from Stage1 ckpt-55000. damage prompt + composite target + mask-aware crop."
+
+entrypoint: stages/stage2_inpaint/train_full.py
+
+pretrained_model_name_or_path: weights/base/stable-diffusion-inpainting
+data_root: data_store/stage2/processed/xbd_by_damage_all_levels
+metadata_path: data_store/stage2/processed/xbd_by_damage_all_levels/splits/metadata_train_plus_tier3_damage_prompt.jsonl
+output_dir: output/stage2/finetune/xbd_damage_prompt_from_stage1_full_unet_10000steps
+
+train_mode: full
+init_mode: stage2_full_unet
+stage2_full_unet_path: output/stage2/pretrain/stage1_building_mix_4sources_full_unet_10epochs/checkpoints/checkpoint-55000
+strict_load: false
+
+resolution: 512
+center_crop: false
+mask_aware_crop: true
+min_mask_pixels_in_crop: 100
+
+train_batch_size: 1
+gradient_accumulation_steps: 4
+# 5605 train samples / 4 effective_batch ≈ 1401 steps/epoch. 10000 steps ≈ 7 epoch.
+max_train_steps: 10000
+learning_rate: 0.000005   # 5e-6, lower than Stage1 (1e-5) to preserve building prior
+lr_scheduler: constant
+lr_warmup_steps: 100
+mixed_precision: fp16
+seed: 42
+max_grad_norm: 1.0
+noise_offset: 0.0
+gradient_checkpointing: false
+num_workers: 4
+
+checkpointing_steps: 1000
+save_total_limit: 6
+save_final: true
+
+# every 1000 steps -> 8 visual val images
+validation_steps: 1000
+num_validation_images: 8
+
+# per-epoch metric eval: hold split, 256 samples balanced by damage_level
+eval_every_epochs: 1
+eval_images_per_epoch: 256
+eval_metadata_path: data_store/stage2/processed/xbd_by_damage_all_levels/splits/metadata_hold_damage_prompt.jsonl
+eval_group_by: damage_level
+
+notes: |
+  Stage2 first full UNet run.
+  Init: Stage1 ckpt-55000 (epoch 8 of 4-source building mix pretraining).
+  Train data: xBD train + tier3 = 5605 samples (composite target + damage prompt).
+  Eval data: xBD hold = 928 samples (sample 256/epoch balanced by minor/major/destroyed).
+  Mask-aware crop preserves 1024 native resolution (no resize); min 100 mask pixels in 512 crop.

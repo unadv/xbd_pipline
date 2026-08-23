@@ -17,20 +17,29 @@ datasets:
     root: data_store/stage1/processed/spacenet2_inpaint
     metadata_path: data_store/stage1/processed/spacenet2_inpaint/metadata.jsonl
     source_dataset: SpaceNet2
+    copy: false
 
   - name: inria
     type: processed
     root: data_store/stage1/processed/inria_512_inpaint
     metadata_path: data_store/stage1/processed/inria_512_inpaint/metadata.jsonl
     source_dataset: INRIA-Aerial-Image-Labeling
+    copy: false
 
   - name: whu
     type: whu
     raw_root: data_store/stage1/raw/whu_building
     source_splits: [train, val, test]
-    image_subdir: image
-    mask_subdir: label
+    image_subdir: Image
+    mask_subdir: Mask
 
   - name: zanzibar
     type: zanzibar
     raw_root: data_store/stage1/raw/zanzibar_open_cities
+
+  - name: xbd_pretrain
+    type: xbd_pretrain
+    raw_root: data_store/stage2/raw
+    source_splits: [xbd_train, xbd_hold, xbd_tier3]
+    images_subdir: images
+    masks_subdir: building_masks

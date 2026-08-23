@@ -25,8 +25,11 @@ docs/.obsidian/workspace-mobile.json
 data_store/
 weights/
 output/
+outputs/
+models/
 logs/
 results/
+tmp/
 
 # Vendor/source snapshots can be restored with scripts/sync_vendor_repos.py.
 vendor/ChangeOS/
@@ -54,6 +57,7 @@ vendor/**/.git/
 
 # Generated media / reports that should be exported deliberately
 docs/assets/
+docs/experiments/assets/
 docs/presentations/
 tmp_*.html
 *.npy

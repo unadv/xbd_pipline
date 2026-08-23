@@ -1,0 +1,77 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>
+body { font-family:"Noto Serif CJK SC","AR PL UMing TW"; font-size:11pt; line-height:1.55; color:#111; }
+h1 { font-size:18pt; } h2 { font-size:14pt; border-bottom:1px solid #999; padding-bottom:3px; }
+h3 { font-size:12.5pt; } h4 { font-size:11.5pt; color:#333; }
+table { border-collapse:collapse; width:100%; }
+th,td { border:1px solid #666; padding:4px 8px; font-size:10pt; }
+th { background:#eee; }
+em { color:#444; font-size:10pt; }
+code { background:#f0f0f0; padding:1px 3px; }
+</style></head><body><h1>周报-张秋爽</h1>
+<p>时间：2026年06月28日-2026年07月04日</p>
+<h2>1、本周工作聚焦</h2>
+<h3>1.1 上周问题解决情况</h3>
+<p>上周得出"少样本生成式适配（用极少标注适配冻结 NeDS）思路成立"的结论。本周对其做了两处更严格的复核，发现该结论偏乐观、需要收敛：</p>
+<ul>
+<li><strong>初始化混淆已修正，适配增益随之缩小</strong>：上周的 ③④ 档（加合成）用的是 ImageNet 初始化，而对照的 ② 判别式域适配用的是 xBD 预训练 ChangeOS。为公平，本周把 ③④ 全部改用同一份 <strong>xBD 预训练 ChangeOS 初始化</strong>重跑，结果土耳其地震上"适配增益（④−③）"由约 +0.04 缩到近似持平（④≈③）——说明上周观测到的部分增益来自初始化差异，而非适配本身。</li>
+<li><strong>文献拥挤、且少样本未必打得过零样本</strong>：NeDS（RSE 2025）本身即为该问题的零样本 SOTA，"少样本适配"相对它的增量薄、区分度弱。</li>
+</ul>
+<p>据此，本周把方向调整为一个更有区分度、也更适合应用的思路——<strong>不再"适配冻结的 NeDS"，而是借鉴其条件建模思路，用一个更新、更强、单卡可行的"图像编辑扩散模型"，在本机已有的 xBD 建筑损毁数据上微调，产出可控的多级损毁</strong>，并系统验证其可行性与差异化定位。</p>
+<h3>1.2 一句话总结本周进展</h3>
+<p>本周在单张 RTX 3090 上<strong>跑通并验证了"新一代编辑扩散模型微调用于多级建筑损毁生成"的可行性</strong>：以"灾前图 + 逐像素分级彩色 mask"融合为单张条件图（NeDS 式条件），对 FLUX.2-klein 做编辑 LoRA 微调，FID 呈 U 形（1 轮触底，需早停），且<strong>关键正面结果——损毁等级通道确实可控（绿→红，损毁程度单调加重）</strong>。与此同时，通过<strong>精读 NeDS 原文</strong>确认了一条必须正视的红线："<strong>生成保真 ≠ 下游有用</strong>"（其 Eq.2：下游误差由条件标签分布散度驱动，而非图像 FID），并据此把贡献重新定位到 <strong>文本可控的损毁编辑</strong>。</p>
+<h2>2、问题凝练与解决过程</h2>
+<h3>2.1 研究</h3>
+<h4>2.1.1 问题描述</h4>
+<p>在"无法复刻 NeDS 的 8×H100/400 epoch 训练规模、且冻结 NeDS 的少样本适配增益在修正混淆后基本消失"的约束下，需要回答：能否<strong>借鉴 NeDS 的条件建模思路，用一个新一代、单卡可行的图像编辑扩散模型，在已有 xBD 损毁数据上微调，产出可控的多级损毁</strong>？并进一步判断：这条路的<strong>差异化亮点</strong>能否讲得住、与 NeDS 的区分点在哪、如何与下游任务挂钩。</p>
+<h4>2.1.2 问题分析</h4>
+<ul>
+<li>冻结 NeDS 的少样本适配区分度弱（混淆修正后增益近零 + 文献拥挤），需换一个更有"应用亮点"的切入。</li>
+<li>新一代编辑模型（Z-Image、FLUX.2）<strong>原生支持文本指令编辑、且单卡友好</strong>，作为"首次用于灾害损毁合成"的应用点是成立的。</li>
+<li>但有两条风险必须提前正视：</li>
+<li><strong>（a）保真与下游解耦</strong>：NeDS Eq.2 指出下游靠缩小"条件标签分布"散度，与图像 FID 无直接关系此前多档实验也已出现"FID 好但下游不涨"。因此<strong>只换更强生成器、只降 FID，未必抬下游</strong>。</li>
+<li><strong>（b）单纯换底模不算贡献</strong>：SD2.1 → FLUX 只是 backbone swap。</li>
+<li>故差异化必须来自"<strong>新模型解锁、而 NeDS 的 SD2.1+ControlNet 做不到</strong>"的能力。最顺手的一个正是 NeDS 在 conclusion 明确点名的 future work：<strong>用文本/自然语言描述灾害信息</strong>（NeDS 用的是 6 类 one-hot 灾种 query embedding，无法用自然语言）。</li>
+</ul>
+<h4>2.1.3 解决思路</h4>
+<p>分两步：<strong>（1）可行性</strong>——新一代编辑扩散模型能否在单卡上微调、产出<strong>可控的多级损毁</strong>；<strong>（2）定位</strong>——精读 NeDS 原文，锁定差异化亮点与下游抓手，避免落入"backbone swap + 保真解耦"两个坑。</p>
+<h4>2.1.4 解决方案</h4>
+<p><strong>（1）Z-Image 文生图可行性（前置验证）</strong></p>
+<p>先用 Z-Image（6B）验证工具链：单卡 3090 + fp8 量化 + 512px + LoRA 可训可推；FID 由 22.1 → 3.66（1 轮触底），呈 U 形过拟合。结论：工具链通、微调有效，但 t2i 无灾前/mask 条件，不能做受控损毁——需转向编辑（pre→post + 条件）模式。</p>
+<p><strong>（2）FLUX.2-klein 编辑 LoRA（本周主体）</strong></p>
+<p>采用 NeDS 式条件，但压成单张编辑条件图：<strong>灾前图 + 逐像素分级彩色 mask（0黑/1绿/2黄/3橙/4红）融合</strong>为一张 condition，对 FLUX.2-klein-base-4B 做编辑 LoRA（rank 32，fp8+512，梯度检查点）。2000 张含损毁 xBD 瓦片，3 轮，单卡 3090 约 5.4 小时训完。
+- <strong>FID 收敛（100 张留出，dims=64）</strong>：baseline 19.86 → epoch0 2.51 → <strong>epoch1 1.81</strong> → epoch2 3.77。呈 U 形，<strong>1 轮触底、需早停</strong>，与 Z-Image 一致。</p>
+<div style="page-break-inside:avoid;text-align:center;margin:8px 0;"><img src="/media/csudxy504/zl/xbd_pipeline_v4/docs/assets/weekly_0704/flux2_convergence.png" style="width:16.00cm;height:6.15cm;" alt="图1 FLUX.2 编辑 LoRA 训练 loss 与 FID 收敛"></div>
+
+<p><em>图1　左：训练 loss（扩散随机 timestep，天生噪声大、不反映收敛）；右：FID 随训练呈 U 形，epoch1 最优（1.81）。</em></p>
+<ul>
+<li><strong>微调必需性</strong>：baseline（不加 LoRA）即便给了融合条件，也会无视灾前场景、在农田/绿地上凭空糊出密集废墟城市（不真实）；epoch1 则<strong>忠于灾前场景 + 叠加克制真实的变化</strong>，与真实灾后高度一致。</li>
+</ul>
+<div style="page-break-inside:avoid;text-align:center;margin:8px 0;"><img src="/media/csudxy504/zl/xbd_pipeline_v4/docs/assets/weekly_0704/flux2_samples.png" style="width:11.50cm;height:14.02cm;" alt="图2 样例四联：pre｜条件｜baseline｜epoch1｜真实"></div>
+
+<p><em>图2　五列：灾前 / 融合条件（pre+分级 mask）/ baseline（无 LoRA，幻觉废墟）/ epoch1 生成（最优）/ 真实灾后。LoRA 微调是必需的，1 轮即把生成拉回真实 xBD 分布。</em></p>
+<ul>
+<li><strong>等级可控性探针（关键正面结果）</strong>：固定同一灾前图与同一建筑轮廓，仅把 mask 等级从绿(1)→黄(2)→橙(3)→红(4)递增，用 epoch1 生成。结果<strong>损毁随等级单调加重</strong>（屋顶配色逐级褪去→灰白瓦砾），证明<strong>分级颜色通道确实被模型用上</strong>，不是"复制灾前"或全局滤镜。</li>
+</ul>
+<div style="page-break-inside:avoid;text-align:center;margin:8px 0;"><img src="/media/csudxy504/zl/xbd_pipeline_v4/docs/assets/weekly_0704/flux2_probe_levels.png" style="width:16.50cm;height:11.26cm;" alt="图3 等级可控性探针：mask 等级 1→4 递增"></div>
+
+<p><em>图3　六列：灾前 / 建筑轮廓 / 生成(绿 1 轻微) / (黄 2) / (橙 3) / (红 4 夷平)。同图同轮廓仅改等级，损毁程度随等级单调加重。</em></p>
+<p><strong>（3）精读 NeDS 原文（RSE 331, 2025），锁定定位</strong></p>
+<ul>
+<li>训练规模确认：NeDS 在源域 6,369 对上、以 SD2.1 为速度网络 + ControlNet 式条件注入，<strong>训练 400 epoch</strong>（AdamW lr=1e-4，batch 64，8×H100，14.5h）</li>
+<li><strong>下游最大杠杆是"类别分布"</strong>（Fig.6：换 categorical 分布，54.4 vs 50.8），不是生成器强弱。</li>
+<li><strong>理论红线（Eq.2）</strong>：目标误差 ≤ 源误差 + 域散度 d(P_S,P_T) + C；下游靠缩小 d，而 d 由条件标签分布驱动，<strong>与图像 FID 无直接关系</strong>。</li>
+<li>本机 FID(1.81, dims=64, 小样本) 与 NeDS 报告的 FID(40.78, 标准协议) <strong>不可比</strong>；本周的等级可控性本质是在复现 NeDS 的 Fig.4。</li>
+<li><strong>仅剩的</strong>：NeDS conclusion 明确把"text-to-image 范式 / 灾情文本报告"列为 future work——这是新一代编辑模型能做、而它没做的差异点。</li>
+</ul>
+<h4>2.1.5 结果与反思</h4>
+<ul>
+<li><strong>可行性通过</strong>：新一代编辑扩散模型 + 编辑 LoRA 在单卡 3090 上可训可推，且<strong>多级损毁真正可控</strong>。</li>
+<li><strong>必须正视的红线</strong>：<strong>生成保真与下游解耦</strong>，只换更强生成器不保证抬下游（Eq.2 + 本机既往证据）。因此"换更强模型"本身<strong>不构成贡献</strong>。</li>
+<li><strong>定位调整</strong>：保留"新一代编辑模型"作为应用亮点，但真正的差异化应落在 <strong>文本可控的损毁编辑</strong>（填 NeDS 明说的空），并通过"<strong>把 minor/major 这两个 NeDS 消融里最关键、最难识别的等级造得更真</strong>"与下游挂钩，做到"下游涨则主打下游、不涨则主打文本可控+可解释+单卡可行"两种结局都能写。</li>
+<li><strong>诚实保留</strong>：（a）FLUX 路线的<strong>下游 BDA 增益尚未验证</strong>；（b）FID 跨协议不可比；（c）可控效果目前更像"损毁强度旋钮"（褪色/灰化），非逐栋楼写实爆破；（d）"文本可控"目前仍是假设，可行性（能否听懂"烧毁/淹没/夷平"）尚未验证。</li>
+</ul>
+<h2>3、下一步计划</h2>
+<h3>3.1 组会讨论情况</h3>
+<p>本周需讨论：</p>
+<p>先验证 FLUX.2 文本指令能否听懂灾害语义（文本可控可行性），还是先把 FLUX 合成接下游、看 minor/major 逐类 F1 是否提升。</p></body></html>

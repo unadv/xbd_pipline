@@ -1,0 +1,92 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>
+body { font-family:"Noto Serif CJK SC","AR PL UMing TW"; font-size:11pt; line-height:1.55; color:#111; }
+h1 { font-size:18pt; } h2 { font-size:14pt; border-bottom:1px solid #999; padding-bottom:3px; }
+h3 { font-size:12.5pt; } h4 { font-size:11.5pt; color:#333; }
+table { border-collapse:collapse; width:100%; }
+th,td { border:1px solid #666; padding:4px 8px; font-size:10pt; }
+th { background:#eee; }
+em { color:#444; font-size:10pt; }
+code { background:#f0f0f0; padding:1px 3px; }
+</style></head><body><h1>周报-张秋爽</h1>
+<p>时间：2026年07月12日-2026年07月18日</p>
+<h2>1、本周工作聚焦</h2>
+<h3>1.1 上周问题解决情况</h3>
+<p>上周（0711 周报）"机制阶段收官"：验证了正交 one-hot mask 直接注入 FLUX.2 DiT 的通路"承重"（替换比值 3.447、四象限定位无转置、无单点注入天花板）。但这些都是<strong>生成侧的机制指标</strong>。本周把它推到下游，回答那个一直悬着的红线问题——<strong>生成机制验证成功 ≠ 下游有用</strong>（NeDS Eq.2）——并得到一个方法论上干净、但方向上负面的结论。</p>
+<h3>1.2 一句话总结本周进展</h3>
+<p>本周完成 <strong>mask-conditioned 全量训练</strong>，并用一套<strong>只换生成器、其余同协议的下游受控对比 + 多 seed 方差实验</strong>把结论钉死：<strong>正交 mask 直注产出的合成数据，在下游 BDA（混训 ChangeOS、Turkey 地震测试）上，整体 F1 稳定弱于旧融合彩图版和 NeDS（0.282±0.007 vs 0.302 vs 0.314）；且"续训更多步"无用、以及单 seed 下看似存在的 minor 逐类优势，在方差检验下都不成立。</strong> 换言之，这一版"编辑扩散直注 mask"的路线，在当前架构与协议下不达标。</p>
+<h2>2、问题凝练与解决过程</h2>
+<h3>2.1 研究</h3>
+<h4>2.1.1 问题描述</h4>
+<p>在机制通路已验证"承重"的前提下，需要回答生成侧指标无法回答的问题：<strong>正交 one-hot mask 直注产出的合成数据，接入下游混训 ChangeOS，能否打过旧的融合彩图版（组会基线 0.308）、逼近 NeDS（0.326），特别是救回最难识别的 minor / major 两个细微损毁等级？</strong></p>
+<h4>2.1.2 问题分析</h4>
+<ul>
+<li>需要一个<strong>只换生成器、其余同协议</strong>的受控对比（NeDS / 融合 / mask 三方），测试域 Turkey 地震（EBD 数据集，对生成器是灾种 OOD——训练用的 xView2 tier3 九事件里无地震）。</li>
+<li><strong>服从性</strong>（用官方 ChangeOS 读生成图、比对采样 mask）是个便宜的代理，但有三重混淆（洪水/海啸是 ChangeOS 盲区、OOD 生成器、逐级软渲染），<strong>不能当成败判据</strong>——下游 B 才是终极判官。</li>
+<li>单 seed 的 ~0.01 级差异可能是噪声，必须多 seed 拿方差，才能判"真差异 vs 噪声"。</li>
+</ul>
+<h4>2.1.3 解决思路</h4>
+<p>三层验证金字塔，自下而上：<strong>①全量训练 + 生成/选型链路打通 → ②B 下游受控对比（真判官）→ ③多 seed 方差</strong>把命题问干净；并用一个固定瓦片"仪表盘"（3 事件逐类服从性 + FID-lite）监控续训是否改善逐级渲染。</p>
+<h4>2.1.4 解决方案</h4>
+<ol>
+<li><strong>全量训练</strong>：mask 直注 26k 步（tier3 3278 对，bf16、LoRA r=64、mask 通路独立学习率）。</li>
+<li><strong>选型链路</strong>：生成脚本（逐建筑实例采样 [0.1,0.3,0.3,0.3]）+ ChangeOS 服从性 + minor 抽查，一条命令跑任意 checkpoint。</li>
+<li><strong>判别实验</strong>（Turkey/Pakistan 服从性）：证实服从性是混淆代理——洪水/海啸=ChangeOS 盲区（NeDS 论文 Table 3 Nigeria 洪水 dam_f1=0 实锤），而生成质量目视没崩（可信的洪灾/地震损毁图）。</li>
+<li><strong>B 下游（ckpt_20k）</strong>：四方对比 NeDS 0.323 / 融合 0.304 / mask 0.296 → mask 最差。</li>
+<li><strong>续训 +7 epoch</strong>（resume，重设 lr warmup+cosine 避近零尾巴）+ 仪表盘：续训对整体下游无用（36k≈20k）；仪表盘显示 santa-rosa 的 minor 升、但 hurricane-michael 在 36k 后过训练回落、destroyed 早饱和。</li>
+<li><strong>多 seed 方差</strong>：mask-36k × 3 个新生成 seed（共 4 点）+ 基线 × 训练 seed 变体。</li>
+</ol>
+<h4>2.1.5 结果与反思</h4>
+<p><strong>三方 mean ± std（Turkey 地震下游，只换生成器）：</strong></p>
+<table>
+<thead>
+<tr>
+<th>版本</th>
+<th>n</th>
+<th>overall</th>
+<th>minor</th>
+<th>major</th>
+<th>destroyed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NeDS</td>
+<td>3</td>
+<td>0.314 ± 0.006</td>
+<td>0.049 ± 0.002</td>
+<td>0.050 ± 0.011</td>
+<td>0.084 ± 0.021</td>
+</tr>
+<tr>
+<td>FLUX-融合</td>
+<td>3</td>
+<td>0.305 ± 0.005</td>
+<td>0.047 ± 0.011</td>
+<td>0.026 ± 0.005</td>
+<td>0.225 ± 0.053</td>
+</tr>
+<tr>
+<td><strong>FLUX-mask(续训)</strong></td>
+<td>4</td>
+<td><strong>0.282 ± 0.007</strong></td>
+<td><strong>0.052 ± 0.011</strong></td>
+<td><strong>0.010 ± 0.005</strong></td>
+<td><strong>0.064 ± 0.014</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>主结论（负、但稳）</strong>：overall mask <strong>0.282±0.007 稳定低于</strong>融合 0.305±0.005、NeDS 0.314±0.006——mask 与融合的 gap（0.023）约为 3σ，<strong>不是噪声</strong>；且 mask 在 major（0.010）、destroyed（0.064）两类也<strong>稳定最差</strong>，无一类稳定赢。</li>
+<li><strong>多 seed 杀掉了一个假亮点</strong>：单 seed 时 minor mask=0.063 曾像"四方最强"，多 seed 后 minor mask <strong>0.052±0.011</strong> 与融合/NeDS 的 ~0.048 <strong>在噪声带内重叠</strong>（mask 自己 4 个 seed 就在 0.035~0.063 跳）——<strong>minor 优势不成立，seed0 的 0.063 是运气</strong>。这是本周方法论上最大的收获：<strong>它阻止了一个基于单点噪声、去上"双通道保 minor"的错误决策。</strong></li>
+<li><strong>机制洞察仍成立、但不构成可用优势</strong>：融合彩图把等级"烙进"图像→粗暴但锐的信号→destroyed 读得出（0.216）；正交 mask 软渲染→destroyed 弱（0.065）。这是"软 vs 锐"机制在下游的实锤，但赢不回总分。</li>
+<li><strong>诚实保留</strong>：①下游测试单域（Turkey 地震）；②样本量 mask n=4 / 基线各 n=3（多 seed 已完成）；③服从性仅用于选 ckpt、不作判据；④这是"当前架构 + 当前协议 + 单卡算力"下的负结论，不等于该思路原理不可行。</li>
+</ul>
+<h2>3、下一步计划</h2>
+<h3>3.1 组会讨论情况</h3>
+<p>本周得到一个<strong>方法论干净、方向负面</strong>的结论：正交 mask 直注这一版，下游整体不达标，且无一个站得住的逐类亮点。需讨论：</p>
+<ol>
+<li><strong>路线取舍</strong>：是回到架构大改（双通道 / 多点注入 / 逐级锐化），还是承认"编辑扩散直注 mask"在当前算力与协议下打不过 NeDS，转向别的差异化（文本可控、单卡可行、或换下游任务）？注意：<strong>双通道原本的动机是"保住 minor 赢面"，而 minor 赢面已被多 seed 证伪</strong>，动机被削弱。</li>
+<li><strong>论文定位</strong>：把"机制验证成功但下游负面 + 多 seed 严谨证伪假亮点"作为一个<strong>诚实的受控研究 / 负结果章节</strong>（方法论价值——尤其"单 seed 会骗人"这一课），还是继续投入找正向增益？</li>
+<li><strong>若继续投入</strong>：先做更小成本的验证（如逐级锐化的消融）再决定是否上全量，避免重复"凭直觉改架构"的弯路。</li>
+</ol></body></html>

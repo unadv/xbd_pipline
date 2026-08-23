@@ -25,6 +25,8 @@ import torchange.models.changeos  # noqa: F401
 import torchange.data.xView2  # noqa: F401
 from torchange.metrics.xview2 import xView2StandardEval
 import stages.stage3_changeos.xbd_binary_damage  # noqa: F401
+import stages.stage3_changeos.xview2_cutmix  # noqa: F401
+import stages.stage3_changeos.siamese_unet  # noqa: F401
 
 
 class LocalTrainer(Trainer):
@@ -62,10 +64,11 @@ def main():
     er.seed_torch(args.seed, deterministic=args.deterministic)
 
     if args.val_dataset_dir:
+        # Note: --eval_inference_mode is kept for CLI back-compat but not passed
+        # to xView2StandardEval (current torchange API does not accept it).
         evaluator = xView2StandardEval(
             dataset_dir=args.val_dataset_dir,
             epoch_interval=args.eval_epoch_interval,
-            inference_mode=args.eval_inference_mode,
         )
         trainer.register_callback(evaluator)
 

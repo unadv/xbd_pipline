@@ -1,6 +1,6 @@
 # 单次实验报告入口
 
-更新时间：2026-05-24
+更新时间：2026-06-08
 
 本目录只放单次实验的结果报告。每份报告应能独立回答：
 
@@ -16,10 +16,18 @@
 
 ## 当前报告状态
 
+### 主线（全参 full UNet / 下游）
+
 | Run | Status | Report |
 | --- | --- | --- |
-| `stage3_changeos_600_real_vs_synth_20260527` | done, 600-shot real-only vs real+synth | [stage3_changeos_600_real_vs_synth_20260527.md](stage3_changeos_600_real_vs_synth_20260527.md) |
-| `stage3_xbd_current_real_smoke_200train_5epoch` | done, real-only smoke baseline | [stage3_xbd_current_real_smoke_200train_5epoch.md](stage3_xbd_current_real_smoke_200train_5epoch.md) |
+| `stage1_full_unet_building_mix_4sources` | done, best epoch8/ckpt-55000 | [stage1_full_unet_building_mix_4sources_10epochs.md](stage1_full_unet_building_mix_4sources_10epochs.md) |
+| `stage2_full_unet_damage_prompt_10000steps` | done, best ckpt-7000 | [stage2_full_unet_damage_prompt_10000steps.md](stage2_full_unet_damage_prompt_10000steps.md) |
+| `stage3_changeos_paper_strict` | RQ1 done (E3 +37.7%), RQ2 进行中 | [stage3_changeos_paper_strict.md](stage3_changeos_paper_strict.md) |
+
+### 早期探索（LoRA，论文 §4.4 消融引用）
+
+| Run | Status | Report |
+| --- | --- | --- |
 | `lora_stage1_mix_rank32_balanced2500_24000steps_rerun` | done, val1000 full metrics | [lora_stage1_mix_rank32_rerun_val1000_fullmetrics.md](lora_stage1_mix_rank32_rerun_val1000_fullmetrics.md) |
 | `lora_stage1_rank32_vs_rank64_val1000` | done, comparison | [lora_stage1_rank32_vs_rank64_val1000_comparison.md](lora_stage1_rank32_vs_rank64_val1000_comparison.md) |
 | `lora_stage1_mix_rank32_balanced2500_24000steps` | archived, val300 / early report | [lora_stage1_mix_rank32_balanced2500_24000steps.md](lora_stage1_mix_rank32_balanced2500_24000steps.md) |

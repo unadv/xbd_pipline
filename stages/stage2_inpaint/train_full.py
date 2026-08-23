@@ -1,9 +1,13 @@
 import argparse
+import json
 import math
 import os
+import random
 import sys
+from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 from accelerate import Accelerator
@@ -12,6 +16,7 @@ from accelerate.utils import ProjectConfiguration, set_seed
 from diffusers import AutoencoderKL, DDPMScheduler, StableDiffusionInpaintPipeline, UNet2DConditionModel
 from diffusers.optimization import get_scheduler
 from peft import LoraConfig, get_peft_model_state_dict
+from PIL import Image
 from torch.utils.data import DataLoader
 from tqdm.auto import tqdm
 from transformers import CLIPTextModel, CLIPTokenizer
@@ -72,6 +77,22 @@ def parse_args():
     p.add_argument("--resume_from_checkpoint", type=str, default=None)
     p.add_argument("--num_workers", type=int, default=0)
     p.add_argument("--gradient_checkpointing", type=str2bool, default=False)
+    p.add_argument("--validation_steps", type=int, default=0,
+                   help="Generate val images every N steps for visual inspection. 0=disabled.")
+    p.add_argument("--num_validation_images", type=int, default=8,
+                   help="Number of fixed val samples to visualize.")
+    p.add_argument("--eval_every_epochs", type=int, default=0,
+                   help="Compute mask metrics on eval_images_per_epoch samples at each epoch end. 0=disabled.")
+    p.add_argument("--eval_images_per_epoch", type=int, default=256,
+                   help="Number of fixed val samples to evaluate per epoch.")
+    p.add_argument("--eval_metadata_path", type=str, default=None,
+                   help="Separate metadata for val/eval samples. Defaults to --metadata_path.")
+    p.add_argument("--eval_group_by", type=str, default="dataset",
+                   help="Field used to balance per-epoch eval sampling (e.g. 'dataset' or 'damage_level').")
+    p.add_argument("--mask_aware_crop", type=str2bool, default=False,
+                   help="If true, use mask-aware random crop (assumes images are larger than --resolution).")
+    p.add_argument("--min_mask_pixels_in_crop", type=int, default=100,
+                   help="Minimum mask pixels required inside a mask-aware crop (retry up to 10 times).")
     return p.parse_args()
 
 
@@ -147,6 +168,250 @@ def _save_lora_weights(unet, save_dir: Path):
     )
 
 
+def _select_eval_samples(metadata_path: str, n: int, seed: int, group_by: str = "dataset") -> list:
+    """Pick n balanced val samples grouped by group_by field.
+    If metadata has no split=='val' rows, treat the whole file as val pool
+    (useful when caller passes a dedicated eval metadata file like hold split).
+    """
+    from common.io import read_jsonl
+    all_samples = read_jsonl(metadata_path)
+    val_pool = [s for s in all_samples if s.get("split") == "val"]
+    if not val_pool:
+        val_pool = all_samples
+    if not val_pool:
+        return []
+    groups = defaultdict(list)
+    for s in val_pool:
+        groups[s.get(group_by, "unknown")].append(s)
+    rng = random.Random(seed)
+    per_g = max(1, n // len(groups))
+    selected = []
+    for g_samples in groups.values():
+        rng.shuffle(g_samples)
+        selected.extend(g_samples[:per_g])
+    rng.shuffle(selected)
+    return selected[:n]
+
+
+def _masked_psnr(a: np.ndarray, b: np.ndarray, mask: np.ndarray) -> float:
+    m = mask.astype(np.float32)
+    denom = float(m.sum()) * a.shape[2]
+    if denom <= 0:
+        return float("nan")
+    mse = float((((a - b) ** 2) * m[..., None]).sum() / denom)
+    if mse <= 1e-12:
+        return 100.0
+    return float(10.0 * math.log10(1.0 / mse))
+
+
+def _masked_ssim(a: np.ndarray, b: np.ndarray, mask: np.ndarray) -> float:
+    from skimage.metrics import structural_similarity
+    ys, xs = np.where(mask)
+    if ys.size < 9:
+        return float("nan")
+    y1, y2 = int(ys.min()), int(ys.max()) + 1
+    x1, x2 = int(xs.min()), int(xs.max()) + 1
+    ca, cb = a[y1:y2, x1:x2].copy(), b[y1:y2, x1:x2].copy()
+    cm = mask[y1:y2, x1:x2]
+    ca[~cm] = 0.0
+    cb[~cm] = 0.0
+    min_hw = min(ca.shape[0], ca.shape[1])
+    if min_hw < 3:
+        return float("nan")
+    win_size = min(7, min_hw if min_hw % 2 == 1 else min_hw - 1)
+    return float(structural_similarity(ca, cb, data_range=1.0, channel_axis=2, win_size=win_size))
+
+
+def _masked_l1(a: np.ndarray, b: np.ndarray, mask: np.ndarray) -> float:
+    m = mask.astype(np.float32)
+    denom = float(m.sum()) * a.shape[2]
+    if denom <= 0:
+        return float("nan")
+    return float((np.abs(a - b) * m[..., None]).sum() / denom)
+
+
+@torch.no_grad()
+def run_epoch_eval(unet, vae, text_encoder, tokenizer, noise_scheduler,
+                   eval_samples, data_root, epoch, output_dir, device, weight_dtype, accelerator):
+    """Two-step per-epoch evaluation:
+    1. Generate images inline (uses current model weights, no extra VRAM).
+    2. Call eval_inpaint_outputs.py as subprocess for full metrics
+       (mask PSNR/SSIM/L1/LPIPS, crop LPIPS, crop CMMD, condition baselines).
+    """
+    import subprocess
+    eval_dir = Path(output_dir) / "eval" / f"epoch_{epoch:03d}"
+    gen_dir = eval_dir / "generated"
+    gen_dir.mkdir(parents=True, exist_ok=True)
+
+    # --- Step 1: generate images inline ---
+    pipeline = StableDiffusionInpaintPipeline(
+        vae=vae, text_encoder=text_encoder, tokenizer=tokenizer,
+        unet=unet, scheduler=noise_scheduler,
+        safety_checker=None, feature_extractor=None, requires_safety_checker=False,
+    ).to(device)
+    pipeline.set_progress_bar_config(disable=True)
+    generator = torch.Generator(device=device).manual_seed(2026)
+
+    index_rows = []
+    for i, sample in enumerate(eval_samples):
+        # Use string-level normpath to avoid Path.resolve() breaking '..' + symlink paths
+        cond_p = Path(os.path.normpath(os.path.join(str(data_root), sample["condition_image"])))
+        mask_p = Path(os.path.normpath(os.path.join(str(data_root), sample["mask"])))
+        # Stage2 uses composite target if available, else fallback to original target_image; Stage1 has target==condition
+        target_rel = sample.get("target_composite", sample.get("target_image", sample["condition_image"]))
+        target_p = Path(os.path.normpath(os.path.join(str(data_root), target_rel)))
+        if not cond_p.exists() or not mask_p.exists() or not target_p.exists():
+            continue
+        cond_img = Image.open(cond_p).convert("RGB").resize((512, 512))
+        mask_img = Image.open(mask_p).convert("L").resize((512, 512))
+        prompt = sample.get("prompt", "")
+        with torch.autocast("cuda", dtype=torch.float16):
+            gen = pipeline(
+                prompt=prompt, image=cond_img, mask_image=mask_img,
+                num_inference_steps=20, guidance_scale=7.5, generator=generator,
+            ).images[0]
+        gen_path = gen_dir / f"{i:04d}_{sample.get('dataset', sample.get('damage_level',''))}.png"
+        gen.save(gen_path)
+        index_rows.append({
+            "generated_image": str(gen_path),
+            "target_image": str(target_p),
+            "condition_image": str(cond_p),
+            "mask": str(mask_p),
+            "dataset": sample.get("dataset", sample.get("damage_level", "")),
+            "split": sample.get("split", "val"),
+        })
+
+    del pipeline
+    torch.cuda.empty_cache()
+
+    eval_index_path = eval_dir / "eval_index.jsonl"
+    with eval_index_path.open("w", encoding="utf-8") as f:
+        for row in index_rows:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    if not index_rows:
+        logger.warning(f"[eval epoch {epoch}] no valid samples generated, skipping metrics")
+        return {}
+
+    # --- Step 2: run eval_inpaint_outputs.py as subprocess ---
+    output_json = eval_dir / "metrics.json"
+    cmd = [
+        sys.executable, str(ROOT / "scripts" / "eval_inpaint_outputs.py"),
+        "--eval_index", str(eval_index_path),
+        "--output_json", str(output_json),
+        "--crop_pad", "64",
+        "--crop_min_size", "128",
+        "--crop_mode", "bbox",
+        "--compute_lpips",
+        "--compute_cmmd",
+        "--device", str(device),
+        "--lpips_net", "alex",
+        "--clip_model_name_or_path", "openai/clip-vit-base-patch32",
+    ]
+    try:
+        subprocess.run(cmd, cwd=str(ROOT), check=True, timeout=600)
+    except Exception as exc:
+        logger.warning(f"[eval epoch {epoch}] eval subprocess failed: {exc}")
+        return {}
+
+    # --- Log key metrics to tensorboard ---
+    if not output_json.exists():
+        return {}
+    try:
+        result = json.loads(output_json.read_text(encoding="utf-8"))
+        summary = result.get("summary", {})
+        dist = result.get("distribution_metrics", {})
+
+        def _m(d, key):
+            v = d.get(key, {})
+            return v.get("mean") if isinstance(v, dict) else v
+
+        tb_metrics = {}
+        for k in ["mask_psnr", "mask_ssim", "mask_l1",
+                  "crop_psnr", "crop_ssim",
+                  "condition_crop_psnr", "condition_crop_ssim"]:
+            v = _m(summary, k)
+            if v is not None and not math.isnan(float(v)):
+                tb_metrics[f"eval/{k}"] = float(v)
+
+        cmmd_crop = dist.get("cmmd_crop", {})
+        if cmmd_crop.get("status") == "ok":
+            tb_metrics["eval/crop_cmmd"] = float(cmmd_crop.get("cmmd", float("nan")))
+        cmmd_cond = dist.get("cmmd_condition_crop", {})
+        if cmmd_cond.get("status") == "ok":
+            tb_metrics["eval/condition_crop_cmmd"] = float(cmmd_cond.get("cmmd", float("nan")))
+
+        accelerator.log(tb_metrics, step=epoch)
+        logger.info(
+            f"[eval epoch {epoch}]  "
+            f"mask_psnr={tb_metrics.get('eval/mask_psnr', float('nan')):.4f}  "
+            f"mask_ssim={tb_metrics.get('eval/mask_ssim', float('nan')):.4f}  "
+            f"mask_l1={tb_metrics.get('eval/mask_l1', float('nan')):.4f}  "
+            f"crop_cmmd={tb_metrics.get('eval/crop_cmmd', float('nan')):.4f}"
+        )
+        return tb_metrics
+    except Exception as exc:
+        logger.warning(f"[eval epoch {epoch}] failed to parse metrics: {exc}")
+        return {}
+
+
+@torch.no_grad()
+def log_validation(unet, vae, text_encoder, tokenizer, noise_scheduler, val_samples,
+                   data_root, global_step, output_dir, device, weight_dtype):
+    """Generate images for fixed val samples and save to output_dir/validation/step_N/."""
+    val_dir = Path(output_dir) / "validation" / f"step_{global_step:07d}"
+    val_dir.mkdir(parents=True, exist_ok=True)
+
+    pipeline = StableDiffusionInpaintPipeline(
+        vae=vae,
+        text_encoder=text_encoder,
+        tokenizer=tokenizer,
+        unet=unet,
+        scheduler=noise_scheduler,
+        safety_checker=None,
+        feature_extractor=None,
+        requires_safety_checker=False,
+    ).to(device)
+    pipeline.set_progress_bar_config(disable=True)
+    generator = torch.Generator(device=device).manual_seed(2026)
+
+    panels = []
+    for i, sample in enumerate(val_samples):
+        cond_path = Path(os.path.normpath(os.path.join(str(data_root), sample["condition_image"])))
+        mask_path = Path(os.path.normpath(os.path.join(str(data_root), sample["mask"])))
+        if not cond_path.exists() or not mask_path.exists():
+            continue
+        cond_img = Image.open(cond_path).convert("RGB").resize((512, 512))
+        mask_img = Image.open(mask_path).convert("L").resize((512, 512))
+        prompt = sample.get("prompt", "")
+        with torch.autocast("cuda", dtype=torch.float16):
+            generated = pipeline(
+                prompt=prompt,
+                image=cond_img,
+                mask_image=mask_img,
+                num_inference_steps=20,
+                guidance_scale=7.5,
+                generator=generator,
+            ).images[0]
+        # save individual: condition | mask | generated side by side
+        panel = Image.new("RGB", (512 * 3, 512))
+        panel.paste(cond_img, (0, 0))
+        panel.paste(mask_img.convert("RGB"), (512, 0))
+        panel.paste(generated, (512 * 2, 0))
+        panel.save(val_dir / f"val_{i:02d}_{sample.get('dataset','')}.png")
+        panels.append(panel)
+
+    if panels:
+        grid_w = 512 * 3
+        grid = Image.new("RGB", (grid_w, 512 * len(panels)))
+        for i, p in enumerate(panels):
+            grid.paste(p, (0, i * 512))
+        grid.save(val_dir / "grid.png")
+
+    del pipeline
+    torch.cuda.empty_cache()
+
+
 def train(args):
     if args.init_mode == "stage1_lora" and args.train_mode != "lora":
         raise ValueError("stage1_lora can only be used with train_mode=lora")
@@ -209,6 +474,8 @@ def train(args):
         tokenizer=tokenizer,
         size=args.resolution,
         center_crop=args.center_crop,
+        mask_aware_crop=args.mask_aware_crop,
+        min_mask_pixels_in_crop=args.min_mask_pixels_in_crop,
     )
     dataloader = DataLoader(
         dataset,
@@ -260,6 +527,26 @@ def train(args):
             first_epoch = global_step // num_update_steps_per_epoch
 
     logger.info(f"examples={len(dataset)} epochs={args.num_train_epochs} steps={args.max_train_steps}")
+
+    # fixed val samples for visual validation and per-epoch metric eval
+    # eval_metadata_path defaults to metadata_path (Stage1 case where train+val live together)
+    eval_meta_path = args.eval_metadata_path or args.metadata_path
+    val_samples = []
+    if args.validation_steps > 0 and args.num_validation_images > 0:
+        from common.io import read_jsonl
+        all_samples = read_jsonl(eval_meta_path)
+        val_pool = [s for s in all_samples if s.get("split") == "val"]
+        if not val_pool:
+            val_pool = all_samples
+        random.seed(args.seed)
+        val_samples = random.sample(val_pool, min(args.num_validation_images, len(val_pool)))
+
+    eval_samples = []
+    if args.eval_every_epochs > 0 and args.eval_images_per_epoch > 0:
+        eval_samples = _select_eval_samples(
+            eval_meta_path, args.eval_images_per_epoch, args.seed, group_by=args.eval_group_by,
+        )
+        logger.info(f"per-epoch eval: {len(eval_samples)} samples from {eval_meta_path} grouped by {args.eval_group_by}")
     progress_bar = tqdm(
         range(0, args.max_train_steps),
         initial=global_step,
@@ -267,7 +554,7 @@ def train(args):
         disable=not accelerator.is_local_main_process,
     )
 
-    for _ in range(first_epoch, args.num_train_epochs):
+    for current_epoch in range(first_epoch, args.num_train_epochs):
         unet.train()
         for batch in dataloader:
             with accelerator.accumulate(unet):
@@ -330,8 +617,44 @@ def train(args):
                         lora_dir = Path(args.output_dir) / "lora_checkpoints" / f"checkpoint-{global_step}"
                         _save_lora_weights(accelerator.unwrap_model(unet), lora_dir)
 
+                if (args.validation_steps > 0 and val_samples
+                        and global_step % args.validation_steps == 0
+                        and accelerator.is_main_process):
+                    log_validation(
+                        unet=accelerator.unwrap_model(unet),
+                        vae=vae, text_encoder=text_encoder, tokenizer=tokenizer,
+                        noise_scheduler=noise_scheduler,
+                        val_samples=val_samples,
+                        data_root=args.data_root,
+                        global_step=global_step,
+                        output_dir=args.output_dir,
+                        device=accelerator.device,
+                        weight_dtype=weight_dtype,
+                    )
+
             if global_step >= args.max_train_steps:
                 break
+
+        # per-epoch metric evaluation
+        if (args.eval_every_epochs > 0
+                and eval_samples
+                and (current_epoch + 1) % args.eval_every_epochs == 0
+                and accelerator.is_main_process):
+            unet.eval()
+            run_epoch_eval(
+                unet=accelerator.unwrap_model(unet),
+                vae=vae, text_encoder=text_encoder, tokenizer=tokenizer,
+                noise_scheduler=noise_scheduler,
+                eval_samples=eval_samples,
+                data_root=args.data_root,
+                epoch=current_epoch + 1,
+                output_dir=args.output_dir,
+                device=accelerator.device,
+                weight_dtype=weight_dtype,
+                accelerator=accelerator,
+            )
+            unet.train()
+
         if global_step >= args.max_train_steps:
             break
 

@@ -124,6 +124,92 @@ def pair_by_stem(image_dir: Path, mask_dir: Path, image_exts: Iterable[str], mas
             yield img, mask
 
 
+def process_xbd_pretrain(ds_cfg: Dict, common: Dict, out_dirs: Dict[str, Path]) -> Tuple[List[Dict], Dict]:
+    """Stage1 adapter for xBD pre-disaster images paired with building_masks.
+
+    Iterates over <split>/building_masks/*_post_disaster.png, finds the
+    corresponding pre_disaster image, and emits Stage1 inpainting rows where
+    condition_image == target_image == pre_disaster.
+    """
+    raw_root = resolve_path(ds_cfg["raw_root"])
+    source_splits = ds_cfg.get("source_splits", ["train", "hold", "tier3"])
+    images_subdir = ds_cfg.get("images_subdir", "images")
+    masks_subdir = ds_cfg.get("masks_subdir", "building_masks")
+    max_samples = ds_cfg.get("max_samples", common.get("max_samples_per_dataset"))
+    rows: List[Dict] = []
+    summary: Counter = Counter()
+    by_source_split: Counter = Counter()
+    by_split: Counter = Counter()
+
+    for source_split in source_splits:
+        split_root = raw_root / source_split
+        mask_dir = split_root / masks_subdir
+        image_dir = split_root / images_subdir
+        if not mask_dir.exists():
+            summary[f"missing_mask_dir_{source_split}"] += 1
+            continue
+        if not image_dir.exists():
+            summary[f"missing_image_dir_{source_split}"] += 1
+            continue
+        for mask_path in sorted(mask_dir.glob("*_post_disaster.png")):
+            if max_samples is not None and len(rows) >= int(max_samples):
+                break
+            stem = mask_path.stem  # e.g. event_00000001_post_disaster
+            pre_stem = stem.replace("_post_disaster", "_pre_disaster")
+            img_path = image_dir / f"{pre_stem}.png"
+            if not img_path.exists():
+                summary["skipped_missing_pre_image"] += 1
+                continue
+            summary["images_discovered"] += 1
+            key = safe_stem(f"xbd_{source_split}_{pre_stem}")
+            rgb = read_rgb(img_path)
+            mask = read_mask(mask_path)
+            if rgb.size != mask.size:
+                mask = mask.resize(rgb.size, Image.Resampling.NEAREST)
+            split = stable_split(key, common["val_fraction"], common["seed"])
+            row = write_sample(
+                rgb=rgb,
+                mask=mask,
+                out_root=out_dirs["root"],
+                image_dir=out_dirs["images"],
+                mask_dir=out_dirs["masks"],
+                image_rel_dir=common["image_rel_dir"],
+                mask_rel_dir=common["mask_rel_dir"],
+                row_base={
+                    "prompt": common["prompt"],
+                    "dataset": "xbd_pretrain",
+                    "source_dataset": "xBD",
+                    "source_split": source_split,
+                    "split": split,
+                    "image_id": key,
+                    "source_image": os.path.relpath(img_path, out_dirs["root"]),
+                    "source_mask": os.path.relpath(mask_path, out_dirs["root"]),
+                },
+                image_name=f"{key}.png",
+                mask_name=f"{key}_building.png",
+                min_mask_pixels=common["min_mask_pixels"],
+            )
+            if row is None:
+                summary["skipped_small_mask"] += 1
+                continue
+            rows.append(row)
+            by_source_split[source_split] += 1
+            by_split[split] += 1
+        if max_samples is not None and len(rows) >= int(max_samples):
+            break
+
+    report = {
+        "type": "xbd_pretrain",
+        "raw_root": str(raw_root),
+        "source_splits": source_splits,
+        "rows": len(rows),
+        "by_source_split": dict(by_source_split),
+        "by_split": dict(by_split),
+        "summary": dict(summary),
+    }
+    return rows, report
+
+
 def process_whu(ds_cfg: Dict, common: Dict, out_dirs: Dict[str, Path]) -> Tuple[List[Dict], Dict]:
     raw_root = resolve_path(ds_cfg["raw_root"])
     source_splits = ds_cfg.get("source_splits", ["train", "val", "test"])
@@ -202,6 +288,7 @@ def process_processed(ds_cfg: Dict, common: Dict, out_dirs: Dict[str, Path]) -> 
     dataset_name = ds_cfg["name"]
     source_dataset = ds_cfg.get("source_dataset", dataset_name)
     max_samples = ds_cfg.get("max_samples", common.get("max_samples_per_dataset"))
+    copy_files = ds_cfg.get("copy", True)
     rows: List[Dict] = []
     summary = Counter()
     by_split = Counter()
@@ -232,27 +319,35 @@ def process_processed(ds_cfg: Dict, common: Dict, out_dirs: Dict[str, Path]) -> 
             continue
 
         key = safe_stem(f"{dataset_name}_{src.get('image_id', Path(image_rel).stem)}")
-        image_name = f"{key}{Path(image_rel).suffix.lower() or '.png'}"
-        if image_name.lower().endswith((".tif", ".tiff", ".jpg", ".jpeg")):
-            image_name = f"{key}.png"
-        mask_name = f"{key}_building.png"
+        split = src.get("split") or stable_split(key, common["val_fraction"], common["seed"])
 
-        rgb = read_rgb(img_path)
         mask = read_mask(mask_path)
-        if rgb.size != mask.size:
-            mask = mask.resize(rgb.size, Image.Resampling.NEAREST)
         n_px = mask_pixels(mask)
         if n_px < common["min_mask_pixels"]:
             summary["skipped_small_mask"] += 1
             continue
 
-        rgb.save(out_dirs["images"] / image_name)
-        mask.save(out_dirs["masks"] / mask_name)
-        split = src.get("split") or stable_split(key, common["val_fraction"], common["seed"])
+        if copy_files:
+            image_name = f"{key}{Path(image_rel).suffix.lower() or '.png'}"
+            if image_name.lower().endswith((".tif", ".tiff", ".jpg", ".jpeg")):
+                image_name = f"{key}.png"
+            mask_name = f"{key}_building.png"
+            rgb = read_rgb(img_path)
+            if rgb.size != mask.size:
+                mask = mask.resize(rgb.size, Image.Resampling.NEAREST)
+            rgb.save(out_dirs["images"] / image_name)
+            mask.save(out_dirs["masks"] / mask_name)
+            rel_img = f"{common['image_rel_dir']}/{image_name}"
+            rel_mask = f"{common['mask_rel_dir']}/{mask_name}"
+        else:
+            rel_img = os.path.relpath(img_path, out_dirs["root"])
+            rel_mask = os.path.relpath(mask_path, out_dirs["root"])
+            summary["referenced_in_place"] += 1
+
         row = {
-            "condition_image": f"{common['image_rel_dir']}/{image_name}",
-            "target_image": f"{common['image_rel_dir']}/{image_name}",
-            "mask": f"{common['mask_rel_dir']}/{mask_name}",
+            "condition_image": rel_img,
+            "target_image": rel_img,
+            "mask": rel_mask,
             "mask_pixels": n_px,
             "prompt": src.get("prompt") or common["prompt"],
             "dataset": dataset_name,
@@ -260,8 +355,6 @@ def process_processed(ds_cfg: Dict, common: Dict, out_dirs: Dict[str, Path]) -> 
             "source_split": src.get("source_split", split),
             "split": split,
             "image_id": key,
-            "source_image": os.path.relpath(img_path, out_dirs["root"]),
-            "source_mask": os.path.relpath(mask_path, out_dirs["root"]),
         }
         rows.append(row)
         by_split[split] += 1
@@ -457,6 +550,10 @@ def main():
         ds_type = ds_cfg["type"]
         if ds_type == "whu":
             ds_rows, report = process_whu(ds_cfg, common, out_dirs)
+            rows.extend(ds_rows)
+            dataset_reports.append(report)
+        elif ds_type == "xbd_pretrain":
+            ds_rows, report = process_xbd_pretrain(ds_cfg, common, out_dirs)
             rows.extend(ds_rows)
             dataset_reports.append(report)
         elif ds_type == "processed":
