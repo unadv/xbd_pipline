@@ -1,5 +1,8 @@
 # xbd_pipeline_v4
 
+> 新电脑部署、当前论文实验状态和后续交接事项见
+> [`README_NEW_MACHINE.md`](README_NEW_MACHINE.md)。
+
 This repository maintains the experimental pipeline for remote-sensing building damage generation with diffusion inpainting.
 
 The current research goal is to train an inpainting model that takes a pre-disaster remote-sensing image, a building/damage mask, and a limited damage condition, then generates plausible post-disaster building-region appearance. The generated data is evaluated both visually and through downstream damage/change-detection experiments.
